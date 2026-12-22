@@ -61,11 +61,8 @@ EC2끼리는 VPC 주소(10.10.1.x)로만 통신하고, VM끼리 주고받는 172
 - Architecting on AWS : 2lab사용
 - CloudFormation이나 Terraform 활용 가능 여부 확인
 
-- VPC 생성
-- IGW 생성
-- Public Subnet 생성
-- Public Route Table 생성
-- "Public Instance" 이름으로 ec2 생성
+- VPC 생성 (vpc and more)
+- public subnet에 "Public Instance" 이름으로 ec2 생성 * 2
 
 | 리소스                   | 설정                                                                                       | 이유                                     |
 | ------------------------ | ------------------------------------------------------------------------------------------ | ---------------------------------------- |
@@ -86,7 +83,7 @@ sudo sysctl -w net.ipv4.ip_forward=1
 **확인 명령**
 
 ```bash
-ip -br addr        # eth0(또는 ens5)의 사설 IP 확인 → 이후 HOST_A, HOST_B로 부름
+ip -br addr        # eth0(또는 ens5)의 사설 IP 확인 → 이후 HOST_A, HOST_B로 부름 (IP 기록) A:10.0.10.128, B:10.0.9.3
 ip link show ens5  # mtu 9001 이면 점보 프레임 사용 중
 sudo ovs-vsctl show
 ```
@@ -260,6 +257,8 @@ sudo ovs-ofctl del-flows br-int "icmp,nw_src=172.16.0.${H}1,nw_dst=172.16.0.${H}
 1. drop 규칙 대신 `actions=output:<vm2 포트 번호>`를 쓰면 무엇이 달라질까요?
 2. 보안 그룹처럼 “TCP 22번만 허용”하는 규칙 세트를 말로 설계해 보세요.
 
+--- ------------------------------------------------------------------
+
 ## Lab 4 · 두 EC2 사이 VXLAN 오버레이와 MTU (45분)
 
 두 호스트의 br-int를 VXLAN 터널로 이어서, 서로 다른 EC2에 있는 VM끼리 같은 LAN처럼 통신하게 만듭니다. 이때 VPC 서브넷(10.0.0.0/24)이 언더레이, 172.16.0.0/24가 오버레이입니다.
@@ -378,6 +377,8 @@ sudo ip link set $NIC mtu 9001                               # 원래대로
 1. host-b에 고객 B용 VM(vm5)을 하나 더 만들고 key=6000 터널에 붙이면, VNI 5000의 host-a vm1과 통신할 수 있을까요? 왜 그런가요?
 2. 호스트가 100대라면 터널은 몇 개가 필요할까요? 누가 그걸 관리해야 할까요? (→ SDN 컨트롤 플레인)
 
+--- -----------------------------------------------------------------------------------
+
 ## Lab 5 · AWS VPC와 연결해 이해하기 (25분)
 
 Lab 4는 “VPC 위에 우리 네트워크를 하나 더 얹은” 실습이었습니다. 이번에는 터널 없이 VPC가 모르는 주소로 직접 보내 보면서, VPC가 L2 스위치가 아니라 매핑과 정책을 가진 L3 가상 네트워크라는 점을 확인합니다. 강사는 결과가 계정·리전 설정에 따라 다를 수 있으니 수업 전에 한 번 리허설합니다.
@@ -490,3 +491,28 @@ aws ec2 terminate-instances --instance-ids $(aws ec2 describe-instances --filter
 - [Use nested virtualization to run hypervisors in Amazon EC2 instances](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/amazon-ec2-nested-virtualization.html)
 - [Set the MTU for your Amazon EC2 instances](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-mtu.html)
 - [AWS 기술 블로그: AWS에서의 MTU, MSS 이해](https://aws.amazon.com/ko/blogs/tech/aws-mtu-mss-pmtud/)
+
+---
+
+### 리눅스 브리지, VLAN, Open vSwitch, VXLAN 오버레이
+
+| 구분              | 리눅스 브리지                  | VLAN                          | Open vSwitch (OVS)            | VXLAN 오버레이                  | AWS VPC                                                             |
+| ----------------- | ------------------------------ | ----------------------------- | ----------------------------- | ------------------------------- | ------------------------------------------------------------------- |
+| **정체**          | 커널 내장 L2 소프트웨어 스위치 | L2 논리 분할 표준             | 프로그래밍 가능한 가상 스위치 | L3 위에 L2를 만드는 터널링 기술 | 관리형 가상 네트워크 서비스                                         |
+| **동작 계층**     | L2                             | L2                            | L2~L4                         | L2 over L3                      | L3 중심                                                             |
+| **주요 목적**     | 호스트 내 VM·컨테이너 연결     | 브로드캐스트 도메인 분리      | SDN 기반 세밀한 제어          | 호스트 간 대규모 가상망         | 클라우드 자원의 격리와 연결                                         |
+| **표준/프로토콜** | IEEE 802.1D 기반               | IEEE 802.1Q                   | OpenFlow, OVSDB               | RFC 7348                        | AWS 독자 구현 (API로 제어)                                          |
+| **동작 방식**     | MAC 학습 후 포워딩             | 4바이트 태그 삽입             | 플로우 매치-액션              | UDP(4789) 캡슐화                | 매핑 정보와 라우팅 테이블로 전달                                    |
+| **분리 단위**     | 브리지                         | VLAN ID (12비트)              | VLAN ID, 터널 키, 플로우      | VNI (24비트)                    | VPC, 서브넷                                                         |
+| **규모**          | 호스트 단위                    | 최대 4,094개                  | 구성에 따라 다름              | 약 1,600만 개                   | 기본 할당량: 리전당 VPC 5개, VPC당 서브넷 200개 (증설 가능)         |
+| **브로드캐스트**  | 전달                           | VLAN 내부에 전달              | 전달 (플로우로 제어)          | 멀티캐스트 또는 복제로 처리     | 미지원                                                              |
+| **확장 범위**     | 단일 호스트                    | 같은 L2 구간                  | 터널로 호스트 간 확장         | IP로 연결되는 모든 구간         | 리전 전체 (서브넷은 AZ 단위)                                        |
+| **외부망 연결**   | 물리 NIC, NAT                  | 라우터 또는 L3 스위치         | 물리 NIC, 터널                | VTEP 게이트웨이                 | 인터넷·NAT 게이트웨이, 피어링, Transit Gateway, VPN, Direct Connect |
+| **보안 제어**     | nftables/iptables, ebtables    | 분리만 제공, ACL은 별도 장비  | 플로우 규칙, conntrack        | 자체 암호화·인증 없음           | 보안 그룹(stateful), 네트워크 ACL(stateless)                        |
+| **MTU**           | 보통 1500                      | 보통 1500 (태그 4바이트 별도) | 터널 사용 시 조정 필요        | 보통 1450                       | 내부 최대 9001, 인터넷 게이트웨이·VPN 구간 1500                     |
+| **관리 도구**     | `ip link`, `bridge`            | `ip link`, `bridge vlan`      | `ovs-vsctl`, `ovs-ofctl`      | `ip link`, `bridge fdb`         | 콘솔, AWS CLI, Terraform                                            |
+| **운영 주체**     | 사용자                         | 사용자                        | 사용자                        | 사용자                          | 하부망은 AWS, 정책은 사용자                                         |
+| **비용**          | 무료                           | 네트워크 장비 비용            | 무료 (오픈소스)               | 무료                            | VPC는 무료, NAT 게이트웨이·데이터 전송 등은 유료                    |
+| **장점**          | 간단하고 안정적                | 성능 손실이 거의 없음         | 유연한 정책과 자동화          | 높은 확장성                     | 물리망 관리 불필요, AWS 서비스와 통합                               |
+| **단점**          | 중앙 관리에 한계               | ID 개수 제한                  | 높은 학습 비용                | MTU·디버깅 문제                 | L2 제어 불가, 벤더 종속                                             |
+| **대표 사용처**   | Docker, KVM                    | 사내망 분리                   | OpenStack, OVN                | Flannel, Calico                 | EC2, RDS, EKS                                                       |
