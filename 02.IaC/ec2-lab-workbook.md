@@ -66,12 +66,17 @@ EC2가 한 대뿐이면 `sudo bash ec2-setup.sh rack`으로 랙 랩만 설치하
 scp -i 키파일.pem ec2-setup.sh ubuntu@<EC2 주소>:~
 ```
 
+```bash
+sudo git clone https://github.com/moonjukhim/aws-dc.git
+```
+
 파일을 보낼 수 없는 환경(EC2 Instance Connect, Session Manager)에서는 붙여 넣는다.
 
 ```bash
 cd ~
 cat > ec2-setup.sh
 # 파일 내용 전체를 붙여 넣고, 줄이 바뀐 상태에서 Ctrl+D를 누른다
+cd aws-dc/02.IaC
 bash -n ec2-setup.sh && echo 정상
 ```
 
@@ -85,8 +90,8 @@ bash ec2-setup.sh precheck <상대 사설 IP>    # 아무것도 바꾸지 않고
 ```
 
 ```bash
-[host-a] sudo bash ec2-setup.sh a <host-b 사설 IP>
-[host-b] sudo bash ec2-setup.sh b <host-a 사설 IP>
+sudo bash ec2-setup.sh a <host-b 사설 IP> # [host-a]
+sudo bash ec2-setup.sh b <host-a 사설 IP> # [host-b]
 ```
 
 가상 스위치 실습에서 만든 br-int나 vm1, vm2가 남아 있으면 설치를 멈춘다. 지워도 되면 명령 끝에 `--force`를 붙인다.
@@ -97,15 +102,18 @@ bash ec2-setup.sh precheck <상대 사설 IP>    # 아무것도 바꾸지 않고
 
 ```bash
 cd /opt/lab
-source lab.env
+bash lab.env
 ```
 
 두 호스트의 설치가 모두 끝난 뒤 점검한다.
 
 ```bash
-[host-a] sudo ./rack-lab.sh check
-[host-a] sudo ./overlay-lab.sh check
-[host-b] sudo ./overlay-lab.sh check
+# [host-a]
+sudo ./rack-lab.sh check
+sudo ./overlay-lab.sh check
+
+# [host-b]
+sudo ./overlay-lab.sh check
 ```
 
 세 점검이 모두 `결과: 모두 정상`이면 시작할 수 있다. 언더레이는 성공하는데 상대 호스트와의 오버레이만 실패하면 보안 그룹의 UDP 4789를 다시 확인한다.
@@ -138,9 +146,12 @@ sudo ./rack-lab.sh sh srv1 cat /proc/net/bonding/bond0 # LACP
 같은 ping을 액세스 포트와 트렁크에서 각각 캡처한다.
 
 ```bash
-[host-a T1] sudo ./rack-lab.sh sh srv2 ping 10.10.10.1
-[host-a T2] sudo ./rack-lab.sh sh tor2 tcpdump -nne -i p3 -c2 icmp
-[host-a T2] sudo ./rack-lab.sh sh tor2 tcpdump -nne -i up1 -c2 icmp
+# [host-a T1]
+sudo ./rack-lab.sh sh srv2 ping 10.10.10.1
+# [host-a T2]
+cd /opt/lab
+sudo ./rack-lab.sh sh tor2 tcpdump -nne -i p3 -c2 icmp 2>&1 | cat
+sudo ./rack-lab.sh sh tor2 tcpdump -nne -i up1 -c2 icmp 2>&1 | cat
 ```
 
 ```text
@@ -161,7 +172,7 @@ tor2가 트렁크로 내보내며 붙인 802.1Q VLAN 태그다. srv2에서는 �
 ### R1. 양쪽 끝에서 읽기
 
 ```bash
-[host-a]
+# [host-a]
 sudo ./rack-lab.sh break 1
 sudo ./rack-lab.sh sh srv2 ip -br link show eth0
 sudo ./rack-lab.sh sh tor2 ip -br link show p3
@@ -188,7 +199,7 @@ sudo ./rack-lab.sh check
 ### R2. 업인데 손실
 
 ```bash
-[host-a]
+# [host-a]
 sudo ./rack-lab.sh break 2
 sudo ./rack-lab.sh sh srv2 ping -c3 10.10.10.1
 sudo ./rack-lab.sh sh srv2 ping -q -c100 -i0.02 10.10.10.1
@@ -211,7 +222,7 @@ sudo ./rack-lab.sh sh tor2 tc qdisc del dev up1 root
 세 장애를 차례로 넣고 표를 채운다. **명령을 보기 전에 `check`의 실패 항목만으로 위치를 예상해 본다.**
 
 ```bash
-[host-a]
+# [host-a]
 sudo ./rack-lab.sh break 3      # 다음은 4, 5
 sudo ./rack-lab.sh check
 sudo ./rack-lab.sh sh tor2 bridge vlan show
@@ -229,8 +240,10 @@ sudo ./rack-lab.sh sh core bridge vlan show
 R5는 허용 목록만 보면 양쪽 모두 10, 20이라 정상처럼 보인다. 받는 쪽에서 태그까지 본다.
 
 ```bash
-[host-a T1] sudo ./rack-lab.sh sh srv2 ping 10.10.10.1
-[host-a T2] sudo ./rack-lab.sh sh core tcpdump -nne -i p2 arp
+# [host-a T1]
+sudo ./rack-lab.sh sh srv2 ping 10.10.10.1
+# [host-a T2]
+sudo ./rack-lab.sh sh core tcpdump -nne -i p2 arp
 ```
 
 ```text
@@ -256,6 +269,9 @@ sudo ./rack-lab.sh sh tor2 bridge vlan add dev up1 vid 20
 # R5
 sudo ./rack-lab.sh sh tor2 bridge vlan del dev up1 vid 10
 sudo ./rack-lab.sh sh tor2 bridge vlan add dev up1 vid 10
+
+##
+## sudo ./rack-lab.sh fix
 ```
 
 </details>
@@ -263,7 +279,7 @@ sudo ./rack-lab.sh sh tor2 bridge vlan add dev up1 vid 10
 ## Lab 4. LACP
 
 ```bash
-[host-a]
+# [host-a]
 sudo ./rack-lab.sh break 6
 sudo ./rack-lab.sh sh tor1 ip -br link
 sudo ./rack-lab.sh sh srv1 grep -E "Number of ports|Partner Mac" /proc/net/bonding/bond0
