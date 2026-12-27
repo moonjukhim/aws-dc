@@ -20,7 +20,7 @@
 | 11  | 17       | 랙과 같은 원리의 EC2 장애      | O4, O6, O7, O3 | 20분 |
 | 12  | 18, 19   | 블라인드 미션과 삭제           | quiz           | 20분 |
 
-합계는 약 4시간 10분이다. 두 번에 나눈다면 Lab 6까지를 1회차로 한다.
+랩시간 : 약 4시간 10분
 
 **표기**
 
@@ -73,8 +73,8 @@ sudo git clone https://github.com/moonjukhim/aws-dc.git
 파일을 보낼 수 없는 환경(EC2 Instance Connect, Session Manager)에서는 붙여 넣는다.
 
 ```bash
-cd ~
-cat > ec2-setup.sh
+#cd ~
+# cat > ec2-setup.sh
 # 파일 내용 전체를 붙여 넣고, 줄이 바뀐 상태에서 Ctrl+D를 누른다
 cd aws-dc/02.IaC
 bash -n ec2-setup.sh && echo 정상
@@ -127,7 +127,7 @@ sudo ./overlay-lab.sh check
 ### 1. 랙의 정상 상태
 
 ```bash
-[host-a]
+# [host-a] 에서
 sudo ./rack-lab.sh sh tor2 ip -br link                 # 포트 상태
 sudo ./rack-lab.sh sh tor2 bridge vlan show            # 포트별 VLAN
 sudo ./rack-lab.sh sh tor2 bridge link show            # STP 포트 상태
