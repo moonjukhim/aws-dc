@@ -20,7 +20,7 @@
 | 11  | 17       | 랙과 같은 원리의 EC2 장애      | O4, O6, O7, O3 | 20분 |
 | 12  | 18, 19   | 블라인드 미션과 삭제           | quiz           | 20분 |
 
-합계는 약 4시간 10분이다. 두 번에 나눈다면 Lab 6까지를 1회차로 한다.
+랩시간 : 약 4시간 10분
 
 **표기**
 
@@ -73,8 +73,8 @@ sudo git clone https://github.com/moonjukhim/aws-dc.git
 파일을 보낼 수 없는 환경(EC2 Instance Connect, Session Manager)에서는 붙여 넣는다.
 
 ```bash
-cd ~
-cat > ec2-setup.sh
+#cd ~
+# cat > ec2-setup.sh
 # 파일 내용 전체를 붙여 넣고, 줄이 바뀐 상태에서 Ctrl+D를 누른다
 cd aws-dc/02.IaC
 bash -n ec2-setup.sh && echo 정상
@@ -102,7 +102,7 @@ sudo bash ec2-setup.sh b <host-a 사설 IP> # [host-b]
 
 ```bash
 cd /opt/lab
-bash lab.env
+. ./lab.env
 ```
 
 두 호스트의 설치가 모두 끝난 뒤 점검한다.
@@ -127,7 +127,7 @@ sudo ./overlay-lab.sh check
 ### 1. 랙의 정상 상태
 
 ```bash
-[host-a]
+# [host-a] 에서
 sudo ./rack-lab.sh sh tor2 ip -br link                 # 포트 상태
 sudo ./rack-lab.sh sh tor2 bridge vlan show            # 포트별 VLAN
 sudo ./rack-lab.sh sh tor2 bridge link show            # STP 포트 상태
@@ -173,7 +173,7 @@ tor2가 트렁크로 내보내며 붙인 802.1Q VLAN 태그다. srv2에서는 �
 
 ```bash
 # [host-a]
-sudo ./rack-lab.sh break 1
+sudo ./rack-lab.sh break 1  # ip link set p3 down    # tor2에서 실행
 sudo ./rack-lab.sh sh srv2 ip -br link show eth0
 sudo ./rack-lab.sh sh tor2 ip -br link show p3
 ```
@@ -200,7 +200,7 @@ sudo ./rack-lab.sh check
 
 ```bash
 # [host-a]
-sudo ./rack-lab.sh break 2
+sudo ./rack-lab.sh break 2  # tc qdisc add dev up1 root netem loss 30%
 sudo ./rack-lab.sh sh srv2 ping -c3 10.10.10.1
 sudo ./rack-lab.sh sh srv2 ping -q -c100 -i0.02 10.10.10.1
 ```
@@ -263,11 +263,15 @@ T1을 `srv3 ping 10.10.20.1`로 바꾸면 `802.1Q ... vlan 20`이 보인다. ARP
 ```bash
 # R3
 sudo ./rack-lab.sh sh tor2 bridge vlan del dev p3 vid 20
+
 sudo ./rack-lab.sh sh tor2 bridge vlan add dev p3 vid 10 pvid untagged
+
 # R4
 sudo ./rack-lab.sh sh tor2 bridge vlan add dev up1 vid 20
+
 # R5
 sudo ./rack-lab.sh sh tor2 bridge vlan del dev up1 vid 10
+
 sudo ./rack-lab.sh sh tor2 bridge vlan add dev up1 vid 10
 
 ##
@@ -280,10 +284,10 @@ sudo ./rack-lab.sh sh tor2 bridge vlan add dev up1 vid 10
 
 ```bash
 # [host-a]
-sudo ./rack-lab.sh break 6
-sudo ./rack-lab.sh sh tor1 ip -br link
-sudo ./rack-lab.sh sh srv1 grep -E "Number of ports|Partner Mac" /proc/net/bonding/bond0
-sudo ./rack-lab.sh sh tor1 grep "Bonding Mode" /proc/net/bonding/po1
+sudo ./rack-lab.sh break 6             # tor1의 po1을 LACP에서 정적 방식(balance-xor)으로 바꿈. srv1은 LACP 그대로
+sudo ./rack-lab.sh sh tor1 ip -br link # tor1의 포트가 켜져 있는지 확인(sudo ip netns exec rack-tor1 ip -br link)
+sudo ./rack-lab.sh sh srv1 grep -E "Number of ports|Partner Mac" /proc/net/bonding/bond0 # srv1에서 본 묶음 상태 확인
+sudo ./rack-lab.sh sh tor1 grep "Bonding Mode" /proc/net/bonding/po1                     # tor1이 어떤 방식으로 묶고 있는지 확인
 ```
 
 ```text
@@ -313,7 +317,7 @@ sudo ./rack-lab.sh fix
 ```bash
 [host-a]
 sudo ./rack-lab.sh break 7
-for i in 1 2 3; do sudo ./rack-lab.sh sh tor1 cat /sys/class/net/up1/statistics/rx_packets; sleep 1; done
+for i in 1 2 3; do sudo ./rack-lab.sh sh tor1 cat /sys/class/net/up1/statistics/rx_packets; sleep 1; done # 1초에 약 1,522개씩 증가
 for i in 1 2 3 4 5; do sudo ./rack-lab.sh sh tor1 bridge fdb show | grep 02:00:00:00:00:12; done
 sudo ./rack-lab.sh sh tor1 bridge link show
 ```
@@ -411,8 +415,10 @@ sudo ./rack-lab.sh sh srv1 ip neigh flush dev bond0
 여기부터 두 EC2를 함께 쓴다.
 
 ```bash
-[host-a] sudo ./overlay-lab.sh sh vm1 ping 172.16.0.21
-[host-b] sudo tcpdump -nnv -i $DEV -c2 udp port 4789
+# [host-a] 
+sudo ./overlay-lab.sh sh vm1 ping 172.16.0.21
+# [host-b] 
+sudo tcpdump -nnv -i $DEV -c2 udp port 4789
 ```
 
 ```text
@@ -435,15 +441,42 @@ IP (... proto ICMP (1), length 84)
 
 </details>
 
+```text
+$ sudo tcpdump -nnv -i $DEV -c2 udp port 4789
+tcpdump: listening on ens5, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+07:29:03.803343 IP (tos 0x0, ttl 64, id 5381, offset 0, flags [DF], proto UDP (17), length 134)
+    10.0.6.106.44582 > 10.0.15.141.4789: VXLAN, flags [I] (0x08), vni 5000
+IP (tos 0x0, ttl 64, id 21079, offset 0, flags [DF], proto ICMP (1), length 84)
+    172.16.0.11 > 172.16.0.21: ICMP echo request, id 4045, seq 373, length 64
+07:29:03.803390 IP (tos 0x0, ttl 64, id 12707, offset 0, flags [DF], proto UDP (17), length 134)
+    10.0.15.141.46702 > 10.0.6.106.4789: VXLAN, flags [I] (0x08), vni 5000
+IP (tos 0x0, ttl 64, id 21334, offset 0, flags [none], proto ICMP (1), length 84)
+    172.16.0.21 > 172.16.0.11: ICMP echo reply, id 4045, seq 373, length 64
+2 packets captured
+2 packets received by filter
+0 packets dropped by kernel
+
+
+바깥 출발지 → 목적지	10.0.6.106 → 10.0.15.141
+안쪽 출발지 → 목적지	172.16.0.11 → 172.16.0.21
+VNI                  5000
+바깥 IP 길이 − 안쪽 IP 길이	134 − 84 = 50바이트
+```
+
+
 ## Lab 8. 패킷이 사라지는 위치
 
 두 장애는 VM에서 보면 똑같이 응답이 없다. **양쪽 호스트에서 같은 명령으로 캡처해** 구분한다.
 
 ```bash
-[host-a T1] sudo ./overlay-lab.sh break 5         # 다음은 break 1
-[host-a T1] sudo ./overlay-lab.sh sh vm1 ping 172.16.0.21
-[host-a T2] sudo tcpdump -nn -i $DEV arp or udp port 4789
-[host-b]    sudo tcpdump -nn -i $DEV arp or udp port 4789
+# [host-a T1] 
+sudo ./overlay-lab.sh break 5         # 다음은 break 1
+sudo ./overlay-lab.sh sh vm1 ping 172.16.0.21
+# [host-a T2] 
+sudo tcpdump -nn -i $DEV arp or udp port 4789
+
+# [host-b]    
+sudo tcpdump -nn -i $DEV arp or udp port 4789
 ```
 
 O1에서는 `[host-b]`의 다른 세션에서도 `sudo ./overlay-lab.sh sh vm1 ping 172.16.0.11`을 실행해 양방향의 VNI를 비교한다.
